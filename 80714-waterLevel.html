@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>雙層杯水位模擬器 (o711)</title>
+    <style>
+        body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; padding: 20px; background-color: #f0f8ff; }
+        .controls { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; width: 400px; }
+        .control-group { margin-bottom: 10px; }
+        label { display: inline-block; width: 120px; }
+        input { width: 60px; }
+        
+        #cup-container { position: relative; border-bottom: 5px solid #333; margin-top: 50px; }
+        .cup-part { border: 2px solid #333; border-bottom: none; margin: 0 auto; position: relative; overflow: hidden; background: #fff; transition: height 0.3s, width 0.3s; }
+        #water { position: absolute; bottom: 0; width: 100%; background: rgba(0, 191, 255, 0.7); transition: height 0.5s ease-out; }
+        
+        .stats { margin-top: 20px; font-weight: bold; color: #333; }
+    </style>
+</head>
+<body>
+
+    <h2>雙層杯水位控制模擬</h2>
+
+    <div class="controls">
+        <div class="control-group">
+            <strong>杯子規格 (cm)：</strong><br>
+            <label>下層寬 (w1):</label> <input type="number" id="w1" value="10">
+            <label>下層高 (h1):</label> <input type="number" id="h1" value="10"><br>
+            <label>上層寬 (w2):</label> <input type="number" id="w2" value="5">
+            <label>上層高 (h2):</label> <input type="number" id="h2" value="10">
+        </div>
+        <hr>
+        <div class="control-group">
+            <label>倒入容量 (v):</label> <input type="number" id="pour-v" value="100">
+            <button onclick="pour()">倒飲料</button>
+            <button onclick="reset()">清空</button>
+        </div>
+    </div>
+
+    <div id="cup-container">
+        <!-- 上層 -->
+        <div id="cup-top" class="cup-part"></div>
+        <!-- 下層 -->
+        <div id="cup-bottom" class="cup-part"></div>
+    </div>
+
+    <div class="stats">
+        當前總水位: <span id="current-h">0</span> cm<br>
+        本次上升高度: <span id="rise-h">0</span> cm<br>
+        最大上升記錄: <span id="max-rise">0</span> cm
+    </div>
+
+    <script>
+        let currentVolume = 0;
+        let lastHeight = 0;
+        let maxRise = 0;
+        const scale = 10; // 繪圖比例
+
+        function updateCup() {
+            const w1 = document.getElementById('w1').value;
+            const h1 = document.getElementById('h1').value;
+            const w2 = document.getElementById('w2').value;
+            const h2 = document.getElementById('h2').value;
+
+            const bottom = document.getElementById('cup-bottom');
+            const top = document.getElementById('cup-top');
+
+            bottom.style.width = (w1 * scale) + 'px';
+            bottom.style.height = (h1 * scale) + 'px';
+            top.style.width = (w2 * scale) + 'px';
+            top.style.height = (h2 * scale) + 'px';
+
+            drawWater(w1, h1, w2, h2);
+        }
+
+        function calculateHeight(v, w1, h1, w2, h2) {
+            const cap1 = w1 * w1 * h1;
+            const cap2 = w2 * w2 * h2;
+            let h = 0;
+
+            if (v <= cap1) {
+                h = v / (w1 * w1);
+            } else if (v <= cap1 + cap2) {
+                h = parseFloat(h1) + (v - cap1) / (w2 * w2);
+            } else {
+                h = parseFloat(h1) + parseFloat(h2); // 裝滿不再上升 [1]
+            }
+            return h;
+        }
+
+        function pour() {
+            const v = parseFloat(document.getElementById('pour-v').value);
+            const w1 = parseFloat(document.getElementById('w1').value);
+            const h1 = parseFloat(document.getElementById('h1').value);
+            const w2 = parseFloat(document.getElementById('w2').value);
+            const h2 = parseFloat(document.getElementById('h2').value);
+
+            currentVolume += v;
+            const newHeight = calculateHeight(currentVolume, w1, h1, w2, h2);
+            const rise = newHeight - lastHeight;
+            
+            if (rise > maxRise) maxRise = rise;
+
+            document.getElementById('current-h').innerText = newHeight.toFixed(2);
+            document.getElementById('rise-h').innerText = rise.toFixed(2);
+            document.getElementById('max-rise').innerText = maxRise.toFixed(2);
+
+            lastHeight = newHeight;
+            drawWater(w1, h1, w2, h2);
+        }
+
+        function drawWater(w1, h1, w2, h2) {
+            const bottom = document.getElementById('cup-bottom');
+            const top = document.getElementById('cup-top');
+            
+            // 移除舊水
+            if (document.getElementById('water')) document.getElementById('water').remove();
+            
+            const waterDiv = document.createElement('div');
+            waterDiv.id = 'water';
+
+            if (lastHeight <= h1) {
+                waterDiv.style.height = (lastHeight * scale) + 'px';
+                bottom.appendChild(waterDiv);
+            } else {
+                // 水位超過下層，繪製兩部分或簡化顯示
+                // 為簡單起見，這裡直接在下層填滿，在上層顯示剩餘高度
+                bottom.innerHTML = '<div id="water" style="height:100%; width:100%; position:absolute; bottom:0; background:rgba(0, 191, 255, 0.7);"></div>';
+                const topWaterHeight = (lastHeight - h1) * scale;
+                top.innerHTML = `<div id="water" style="height:${topWaterHeight}px; width:100%; position:absolute; bottom:0; background:rgba(0, 191, 255, 0.7);"></div>`;
+            }
+        }
+
+        function reset() {
+            currentVolume = 0;
+            lastHeight = 0;
+            maxRise = 0;
+            document.getElementById('cup-bottom').innerHTML = '';
+            document.getElementById('cup-top').innerHTML = '';
+            document.getElementById('current-h').innerText = '0';
+            document.getElementById('rise-h').innerText = '0';
+            document.getElementById('max-rise').innerText = '0';
+            updateCup();
+        }
+
+        // 初始化
+        window.onload = updateCup;
+    </script>
+</body>
+</html>
